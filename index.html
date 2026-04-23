@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Basketball Shooting Tracker</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>* { box-sizing: border-box; margin: 0; padding: 0; } body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }</style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+const { useState, useEffect } = React;
+
+const LANGS = {
+  en: {
+    appName: "Shooting Tracker", appSub: "30-day basketball shooting program",
+    home: "Home", start: "Start", newPlayer: "New Player", data: "Data", leaderboard: "Leaderboard",
+    addPlayer: "Add Player", playerName: "Player name", playerExists: "Player already exists.", enterName: "Enter a name.",
+    selectPlayer: "Select Player", noPlayers: "No players yet.", addOne: "Add one →",
+    noData: "No data yet. Start shooting!",
+    day: "Day", of: "/",
+    make: "Make", miss: "Miss", undo: "Undo", complete: "Complete",
+    thirtyLog: "30-day log", playerData: "Player Data", delete: "Delete", noDataYet: "No data",
+    zoneRankings: "Zone rankings",
+    freethrow: "Free Throw", midrange: "Mid Range", threepoint: "3-Point",
+    loading: "Loading...", confirm: (n) => `Delete ${n}? This cannot be undone.`,
+    noSession: "No sessions yet", shotsStat: (m, t) => `${m}/${t} shots`,
+    pctStat: (p, m, t) => `${p}% · ${m}/${t} shots`,
+  },
+  mn: {
+    appName: "Шидэлтийн Бүртгэл", appSub: "30 хоногийн сагсан бөмбөгийн хөтөлбөр",
+    home: "Нүүр", start: "Эхлэх", newPlayer: "Тоглогч нэмэх", data: "Мэдээлэл", leaderboard: "Тэргүүлэгчид",
+    addPlayer: "Нэмэх", playerName: "Тоглогчийн нэр", playerExists: "Тоглогч аль хэдийн байна.", enterName: "Нэр оруулна уу.",
+    selectPlayer: "Тоглогч сонгох", noPlayers: "Тоглогч байхгүй.", addOne: "Нэмэх →",
+    noData: "Мэдээлэл байхгүй. Шидэж эхэл!",
+    day: "Өдөр", of: "/",
+    make: "Орсон", miss: "Алдсан", undo: "Буцаах", complete: "Дууссан",
+    thirtyLog: "30 хоногийн бүртгэл", playerData: "Тоглогчдын мэдээлэл", delete: "Устгах", noDataYet: "Мэдээлэл байхгүй",
+    zoneRankings: "Бүсийн зэрэглэл",
+    freethrow: "Шидэлтийн шугам", midrange: "Дунд зай", threepoint: "3 оноо",
+    loading: "Ачааллаж байна...", confirm: (n) => `${n}-г устгах уу? Буцаах боломжгүй.`,
+    noSession: "Тоглолт байхгүй", shotsStat: (m, t) => `${m}/${t} шидэлт`,
+    pctStat: (p, m, t) => `${p}% · ${m}/${t} шидэлт`,
+  },
+  ja: {
+    appName: "シュートトラッカー", appSub: "30日間バスケットボール練習プログラム",
+    home: "ホーム", start: "スタート", newPlayer: "選手追加", data: "データ", leaderboard: "ランキング",
+    addPlayer: "追加", playerName: "選手名", playerExists: "すでに存在する選手です。", enterName: "名前を入力してください。",
+    selectPlayer: "選手を選ぶ", noPlayers: "選手がいません。", addOne: "追加する →",
+    noData: "データなし。シュートを始めよう！",
+    day: "日目", of: "/",
+    make: "成功", miss: "失敗", undo: "戻す", complete: "完了",
+    thirtyLog: "30日間の記録", playerData: "選手データ", delete: "削除", noDataYet: "データなし",
+    zoneRankings: "ゾーン別ランキング",
+    freethrow: "フリースロー", midrange: "ミドルレンジ", threepoint: "3ポイント",
+    loading: "読み込み中...", confirm: (n) => `${n}を削除しますか？元に戻せません。`,
+    noSession: "記録なし", shotsStat: (m, t) => `${m}/${t}本`,
+    pctStat: (p, m, t) => `${p}% · ${m}/${t}本`,
+  }
+};
+
+const ZONES_KEY = ["freethrow", "midrange", "threepoint"];
+const NAV_PAGES = ["home","start","new-player","data","leaderboard"];
+
+const initPlayer = (name) => ({
+  name,
+  days: Array.from({ length: 30 }, () => ({ zones: [0,1,2].map(() => Array(10).fill(null)) }))
+});
+const dayStats = (day) => { let m=0,t=0; day.zones.forEach(z=>z.forEach(v=>{if(v!==null){t++;if(v===1)m++;}})); return {made:m,total:t}; };
+const playerOverall = (p) => { let m=0,t=0; p.days.forEach(d=>{const s=dayStats(d);m+=s.made;t+=s.total;}); return {made:m,total:t,pct:t>0?Math.round(m/t*100):null}; };
+const zoneStats = (p, zi) => { let m=0,t=0; p.days.forEach(d=>d.zones[zi].forEach(v=>{if(v!==null){t++;if(v===1)m++;}})); return {made:m,total:t,pct:t>0?Math.round(m/t*100):null}; };
+const cellColor = (m,t) => { if(!t) return "#1a1a1a"; const p=m/t; return p===1?"#16a34a":p>=0.7?"#22c55e":p>=0.5?"#facc15":p>=0.3?"#f97316":"#ef4444"; };
+
+function LangSwitch({lang,setLang,dark,setDark}) {
+  return (
+    <div style={{display:"flex",gap:4,marginLeft:"auto",alignItems:"center"}}>
+      <button onClick={()=>setDark(d=>!d)} style={{padding:"4px 10px",borderRadius:6,fontSize:12,cursor:"pointer",border:"1px solid #444",background:dark?"#333":"#eee",color:dark?"#fff":"#333",fontWeight:500}}>{dark?"Light":"Dark"}</button>
+      {Object.keys(LANGS).map(l=>(
+        <button key={l} onClick={()=>setLang(l)} style={{padding:"4px 8px",borderRadius:6,fontSize:12,cursor:"pointer",border:"1px solid #444",background:lang===l?"#16a34a":"transparent",color:lang===l?"#fff":"#888",fontWeight:lang===l?500:400}}>{l.toUpperCase()}</button>
+      ))}
+    </div>
+  );
+}
+
+function Home({onNav,t,surface,border,textPrimary,textSecondary}) {
+  return (
+    <div style={{minHeight:"70vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:16,padding:"2rem 1rem"}}>
+      <div style={{fontSize:52}}>🏀</div>
+      <h1 style={{fontSize:28,fontWeight:500,margin:0,textAlign:"center",color:textPrimary}}>{t.appName}</h1>
+      <p style={{fontSize:14,color:textSecondary,margin:"0 0 1.5rem",textAlign:"center"}}>{t.appSub}</p>
+      {[["start",t.start,true],["new-player",t.newPlayer,false],["data",t.data,false],["leaderboard",t.leaderboard,false]].map(([pg,label,primary])=>(
+        <button key={pg} onClick={()=>onNav(pg)} style={{width:220,padding:"13px 0",borderRadius:10,fontSize:15,fontWeight:500,cursor:"pointer",background:primary?"#16a34a":surface,color:primary?"#fff":textPrimary,border:`1px solid ${border}`}}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
+function NewPlayer({players,setPlayers,onNav,t,surface,border,textPrimary,textSecondary}) {
+  const [name,setName]=useState(""); const [err,setErr]=useState("");
+  function add(){const tr=name.trim();if(!tr){setErr(t.enterName);return;}if(players.find(p=>p.name.toLowerCase()===tr.toLowerCase())){setErr(t.playerExists);return;}setPlayers(prev=>[...prev,initPlayer(tr)]);onNav("start");}
+  return (
+    <div style={{maxWidth:400,margin:"3rem auto",padding:"0 1rem"}}>
+      <h2 style={{fontSize:20,fontWeight:500,marginBottom:"1.5rem",color:textPrimary}}>{t.newPlayer}</h2>
+      <input value={name} onChange={e=>{setName(e.target.value);setErr("");}} onKeyDown={e=>e.key==="Enter"&&add()} placeholder={t.playerName}
+        style={{width:"100%",padding:"10px 12px",borderRadius:8,border:`1px solid ${border}`,fontSize:15,background:surface,color:textPrimary,marginBottom:8,outline:"none"}}/>
+      {err&&<p style={{fontSize:13,color:"#ef4444",margin:"0 0 8px"}}>{err}</p>}
+      <button onClick={add} style={{width:"100%",padding:"11px 0",borderRadius:8,background:"#16a34a",color:"#fff",border:"none",fontSize:15,fontWeight:500,cursor:"pointer"}}>{t.addPlayer}</button>
+    </div>
+  );
+}
+
+function Start({players,setPlayers,onNav,t,surface,border,textPrimary,textSecondary}) {
+  const [sel,setSel]=useState(null);
+  if(!players.length) return <div style={{textAlign:"center",padding:"3rem 1rem"}}><p style={{color:textSecondary}}>{t.noPlayers}</p><button onClick={()=>onNav("new-player")} style={{marginTop:12,padding:"10px 24px",borderRadius:8,background:"#16a34a",color:"#fff",border:"none",fontSize:14,cursor:"pointer"}}>{t.addOne}</button></div>;
+  if(sel!==null) return <Tracker player={players[sel]} playerIdx={sel} setPlayers={setPlayers} onBack={()=>setSel(null)} t={t} surface={surface} border={border} textPrimary={textPrimary} textSecondary={textSecondary}/>;
+  return (
+    <div style={{maxWidth:480,margin:"2rem auto",padding:"0 1rem"}}>
+      <h2 style={{fontSize:20,fontWeight:500,marginBottom:"1rem",color:textPrimary}}>{t.selectPlayer}</h2>
+      {players.map((p,i)=>{const s=playerOverall(p);return(
+        <div key={i} onClick={()=>setSel(i)} style={{display:"flex",alignItems:"center",gap:14,padding:"14px 16px",borderRadius:10,background:surface,border:`1px solid ${border}`,marginBottom:10,cursor:"pointer"}}>
+          <div style={{width:38,height:38,borderRadius:"50%",background:"#16a34a",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:500,fontSize:15}}>{p.name[0].toUpperCase()}</div>
+          <div><div style={{fontWeight:500,fontSize:15,color:textPrimary}}>{p.name}</div><div style={{fontSize:12,color:textSecondary}}>{s.total>0?t.pctStat(s.pct,s.made,s.total):t.noSession}</div></div>
+        </div>
+      );})}
+    </div>
+  );
+}
+
+function Tracker({player,playerIdx,setPlayers,onBack,t,surface,border,textPrimary,textSecondary}) {
+  const [selDay,setSelDay]=useState(0);
+  const today=player.days[selDay];
+  function shoot(zi,val){setPlayers(prev=>prev.map((p,pi)=>{if(pi!==playerIdx)return p;const days=p.days.map((d,di)=>{if(di!==selDay)return d;const zones=d.zones.map((z,i)=>{if(i!==zi)return z;const row=[...z];const idx=row.indexOf(null);if(idx===-1)return row;row[idx]=val;return row;});return{zones};});return{...p,days};}));}
+  function undo(zi){setPlayers(prev=>prev.map((p,pi)=>{if(pi!==playerIdx)return p;const days=p.days.map((d,di)=>{if(di!==selDay)return d;const zones=d.zones.map((z,i)=>{if(i!==zi)return z;const row=[...z];for(let j=row.length-1;j>=0;j--){if(row[j]!==null){row[j]=null;break;}}return row;});return{zones};});return{...p,days};}));}
+  return (
+    <div style={{maxWidth:680,margin:"0 auto",padding:"1rem"}}>
+      <button onClick={onBack} style={{background:"none",border:"none",color:textSecondary,fontSize:13,cursor:"pointer",marginBottom:12,padding:0}}>← {t.home}</button>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:"1.5rem"}}>
+        <h2 style={{fontSize:20,fontWeight:500,margin:0,color:textPrimary}}>{player.name}</h2>
+        <span style={{fontSize:13,color:textSecondary}}>{t.day} {selDay+1} {t.of} 30</span>
+      </div>
+      {ZONES_KEY.map((zk,zi)=>{const shots=today.zones[zi];const made=shots.filter(v=>v===1).length;const taken=shots.filter(v=>v!==null).length;const done=taken===10;return(
+        <div key={zi} style={{background:surface,borderRadius:10,padding:"14px 16px",marginBottom:12,border:`1px solid ${border}`}}>
+          <div style={{display:"flex",justifyContent:"space-between",marginBottom:10}}>
+            <span style={{fontSize:14,fontWeight:500,color:textPrimary}}>{t[zk]}</span>
+            <span style={{fontSize:13,color:done?"#22c55e":textSecondary}}>{taken>0?`${made}/${taken} · ${Math.round(made/taken*100)}%`:"—"}</span>
+          </div>
+          <div style={{display:"flex",gap:5,marginBottom:12}}>
+            {shots.map((v,i)=><div key={i} style={{width:22,height:22,borderRadius:"50%",background:v===null?"transparent":v===1?"#16a34a":"#dc2626",border:v===null?`1.5px solid ${border}`:"none"}}/>)}
+          </div>
+          {!done?(<div style={{display:"flex",gap:8}}>
+            <button onClick={()=>shoot(zi,1)} style={{flex:1,padding:"8px 0",borderRadius:8,border:"none",background:"#16a34a",color:"#fff",fontWeight:500,fontSize:14,cursor:"pointer"}}>{t.make}</button>
+            <button onClick={()=>shoot(zi,0)} style={{flex:1,padding:"8px 0",borderRadius:8,border:"none",background:"#dc2626",color:"#fff",fontWeight:500,fontSize:14,cursor:"pointer"}}>{t.miss}</button>
+            {taken>0&&<button onClick={()=>undo(zi)} style={{padding:"8px 14px",borderRadius:8,border:`1px solid ${border}`,background:"transparent",color:textSecondary,fontSize:13,cursor:"pointer"}}>{t.undo}</button>}
+          </div>):<div style={{fontSize:13,color:"#22c55e",fontWeight:500}}>{t.complete}</div>}
+        </div>
+      );})}
+      <h3 style={{fontSize:15,fontWeight:500,margin:"1.5rem 0 10px",color:textPrimary}}>{t.thirtyLog}</h3>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(10,1fr)",gap:5,marginBottom:"1.5rem"}}>
+        {player.days.map((d,di)=>{const{made,total}=dayStats(d);return(
+          <div key={di} onClick={()=>setSelDay(di)} style={{aspectRatio:"1",borderRadius:6,cursor:"pointer",background:cellColor(made,total),border:di===selDay?"2px solid #60a5fa":`2px solid ${border}`,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}>
+            <span style={{fontSize:10,color:total===0?textSecondary:"#fff",fontWeight:500}}>{di+1}</span>
+            {total>0&&<span style={{fontSize:9,color:"rgba(255,255,255,0.85)"}}>{Math.round(made/total*100)}%</span>}
+          </div>
+        );})}
+      </div>
+    </div>
+  );
+}
+
+function Data({players,setPlayers,onNav,t,surface,border,textPrimary,textSecondary,bg}) {
+  if(!players.length) return <div style={{textAlign:"center",padding:"3rem 1rem",color:textSecondary}}>{t.noPlayers} <button onClick={()=>onNav("new-player")} style={{background:"none",border:"none",color:"#22c55e",cursor:"pointer",fontSize:14}}>{t.addOne}</button></div>;
+  function del(i){if(window.confirm(t.confirm(players[i].name)))setPlayers(prev=>prev.filter((_,pi)=>pi!==i));}
+  return (
+    <div style={{maxWidth:680,margin:"1.5rem auto",padding:"0 1rem"}}>
+      <h2 style={{fontSize:20,fontWeight:500,marginBottom:"1.25rem",color:textPrimary}}>{t.playerData}</h2>
+      {players.map((p,i)=>{const ov=playerOverall(p);return(
+        <div key={i} style={{background:surface,borderRadius:12,padding:16,marginBottom:16,border:`1px solid ${border}`}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12}}>
+            <div style={{display:"flex",alignItems:"center",gap:10}}>
+              <div style={{width:36,height:36,borderRadius:"50%",background:"#16a34a",display:"flex",alignItems:"center",justifyContent:"center",color:"#fff",fontWeight:500,fontSize:14}}>{p.name[0].toUpperCase()}</div>
+              <div><div style={{fontWeight:500,color:textPrimary}}>{p.name}</div><div style={{fontSize:12,color:textSecondary}}>{ov.total>0?t.pctStat(ov.pct,ov.made,ov.total):t.noDataYet}</div></div>
+            </div>
+            <button onClick={()=>del(i)} style={{background:"none",border:"1px solid #dc2626",color:"#dc2626",borderRadius:6,padding:"5px 12px",fontSize:12,cursor:"pointer"}}>{t.delete}</button>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,marginBottom:12}}>
+            {ZONES_KEY.map((zk,zi)=>{const s=zoneStats(p,zi);return(<div key={zi} style={{background:bg,borderRadius:8,padding:"10px 12px",border:`1px solid ${border}`}}><div style={{fontSize:11,color:textSecondary,marginBottom:2}}>{t[zk]}</div><div style={{fontSize:18,fontWeight:500,color:textPrimary}}>{s.pct!==null?`${s.pct}%`:"—"}</div><div style={{fontSize:11,color:textSecondary}}>{s.made}/{s.total}</div></div>);})}
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"repeat(10,1fr)",gap:4}}>
+            {p.days.map((d,di)=>{const{made,total}=dayStats(d);return(<div key={di} style={{aspectRatio:"1",borderRadius:4,background:cellColor(made,total),border:`1px solid ${border}`,display:"flex",alignItems:"center",justifyContent:"center"}}><span style={{fontSize:8,color:total===0?textSecondary:"#fff"}}>{di+1}</span></div>);})}
+          </div>
+        </div>
+      );})}
+    </div>
+  );
+}
+
+function Leaderboard({players,t,surface,border,textPrimary,textSecondary}) {
+  const medals=["🥇","🥈","🥉"];
+  const ranked=[...players].map(p=>({...p,...playerOverall(p)})).filter(p=>p.total>0).sort((a,b)=>b.pct-a.pct);
+  if(!ranked.length) return <div style={{textAlign:"center",padding:"3rem 1rem",color:textSecondary}}>{t.noData}</div>;
+  return (
+    <div style={{maxWidth:480,margin:"1.5rem auto",padding:"0 1rem"}}>
+      <h2 style={{fontSize:20,fontWeight:500,marginBottom:"1.25rem",color:textPrimary}}>{t.leaderboard}</h2>
+      {ranked.map((p,i)=>(
+        <div key={i} style={{display:"flex",alignItems:"center",gap:14,padding:"14px 16px",borderRadius:10,background:i===0?"rgba(22,163,74,0.15)":surface,border:i===0?"1px solid #16a34a":`1px solid ${border}`,marginBottom:10}}>
+          <div style={{fontSize:22,width:32,textAlign:"center"}}>{medals[i]||`#${i+1}`}</div>
+          <div style={{flex:1}}><div style={{fontWeight:500,fontSize:15,color:textPrimary}}>{p.name}</div><div style={{fontSize:12,color:textSecondary}}>{t.shotsStat(p.made,p.total)}</div></div>
+          <div style={{fontSize:24,fontWeight:500,color:i===0?"#16a34a":textPrimary}}>{p.pct}%</div>
+        </div>
+      ))}
+      <div style={{marginTop:"1.5rem"}}>
+        <h3 style={{fontSize:14,fontWeight:500,color:textSecondary,marginBottom:10}}>{t.zoneRankings}</h3>
+        {ZONES_KEY.map((zk,zi)=>{const zr=[...players].map(p=>({name:p.name,...zoneStats(p,zi)})).filter(p=>p.total>0).sort((a,b)=>b.pct-a.pct);if(!zr.length)return null;return(
+          <div key={zi} style={{background:surface,borderRadius:10,padding:"12px 14px",marginBottom:10,border:`1px solid ${border}`}}>
+            <div style={{fontSize:13,fontWeight:500,marginBottom:8,color:textPrimary}}>{t[zk]}</div>
+            {zr.map((p,ri)=>(<div key={ri} style={{display:"flex",justifyContent:"space-between",fontSize:13,padding:"4px 0",borderTop:ri>0?`0.5px solid ${border}`:"none"}}><span style={{color:textSecondary}}>{ri+1}. {p.name}</span><span style={{fontWeight:500,color:textPrimary}}>{p.pct}%</span></div>))}
+          </div>
+        );})}
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const [page,setPage]=useState("home");
+  const [players,setPlayers]=useState([]);
+  const [lang,setLang]=useState("en");
+  const [dark,setDark]=useState(true);
+
+  useEffect(()=>{
+    try{const s=localStorage.getItem("bball_players");const l=localStorage.getItem("bball_lang");const d=localStorage.getItem("bball_dark");
+    if(s)setPlayers(JSON.parse(s));if(l)setLang(l);if(d!==null)setDark(d==="true");}catch(_){}
+  },[]);
+  useEffect(()=>{try{localStorage.setItem("bball_players",JSON.stringify(players));}catch(_){}},[players]);
+  useEffect(()=>{try{localStorage.setItem("bball_lang",lang);}catch(_){}},[lang]);
+  useEffect(()=>{try{localStorage.setItem("bball_dark",dark);}catch(_){}},[dark]);
+
+  const t=LANGS[lang];
+  const bg=dark?"#0a0a0a":"#f5f5f5";
+  const surface=dark?"#1e1e1e":"#ffffff";
+  const border=dark?"#2a2a2a":"#e0e0e0";
+  const textPrimary=dark?"#ffffff":"#111111";
+  const textSecondary=dark?"#888888":"#555555";
+  const theme={bg,surface,border,textPrimary,textSecondary};
+
+  const pages={home:Home,start:Start,"new-player":NewPlayer,data:Data,leaderboard:Leaderboard};
+  const Page=pages[page]||Home;
+  const navLabels={home:t.home,start:t.start,"new-player":t.newPlayer,data:t.data,leaderboard:t.leaderboard};
+
+  return (
+    <div style={{background:bg,color:textPrimary,minHeight:"100vh"}}>
+      <div style={{borderBottom:`0.5px solid ${border}`,padding:"0 1rem",display:"flex",alignItems:"center",gap:4,overflowX:"auto",background:surface,position:"sticky",top:0,zIndex:10}}>
+        <span style={{fontSize:16,marginRight:8}}>🏀</span>
+        {NAV_PAGES.map(n=>(
+          <button key={n} onClick={()=>setPage(n)} style={{background:"none",border:"none",padding:"12px 10px",fontSize:13,cursor:"pointer",whiteSpace:"nowrap",color:page===n?textPrimary:textSecondary,fontWeight:page===n?500:400,borderBottom:page===n?"2px solid #16a34a":"2px solid transparent"}}>{navLabels[n]}</button>
+        ))}
+        <LangSwitch lang={lang} setLang={setLang} dark={dark} setDark={setDark}/>
+      </div>
+      <Page players={players} setPlayers={setPlayers} onNav={setPage} t={t} {...theme}/>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+  </script>
+</body>
+</html>
